@@ -1,0 +1,153 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>毎朝の体温記録</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f0f2f5; }
+        .container { max-width: 400px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        input, button { width: 100%; padding: 10px; margin: 8px 0; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        .hidden { display: none; }
+        ul { list-style: none; padding: 0; }
+        li { background: #eee; padding: 10px; margin-bottom: 5px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+
+<div class="container">
+    <div id="auth-section">
+        <h2>ログイン / 新規登録</h2>
+        <input type="email" id="email" placeholder="メールアドレス">
+        <input type="password" id="password" placeholder="パスワード">
+        <button onclick="signUp()">新規アカウント作成</button>
+        <button onclick="logIn()" style="background: #28a745;">ログイン</button>
+    </div>
+
+
+    <div id="app-section" class="hidden">
+        <h2>毎朝の体温記録</h2>
+        <p id="user-welcome"></p>
+        <button onclick="logOut()" style="background: #dc3545;">ログアウト</button>
+        <hr>
+        <input type="date" id="date-input">
+        <input type="number" id="temp-input" step="0.1" placeholder="36.5">
+        <button onclick="saveData()">記録する</button>
+        
+        <h3>これまでの記録</h3>
+        <ul id="record-list"></ul>
+    </div>
+</div>
+
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getFirestore, collection, addDoc, query, where, getDocs, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+
+   const firebaseConfig = {
+
+
+  apiKey: "AIzaSyDa2SX0ukld6s-ctGsN0IxMuLij8OSzfS8",
+
+
+  authDomain: "selfcare-280b4.firebaseapp.com",
+
+
+  projectId: "selfcare-280b4",
+
+
+  storageBucket: "selfcare-280b4.firebasestorage.app",
+
+
+  messagingSenderId: "620070579606",
+
+
+  appId: "1:620070579606:web:5f25e90a329617199f01b7",
+
+
+  measurementId: "G-VDWJFHBRWZ"
+
+
+};
+
+
+    // Firebaseの準備
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+
+    // 今日の方付を自動入力
+    document.getElementById('date-input').value = new Date().toISOString().split('T')[0];
+
+
+    // --- ログイン・会員登録の処理 ---
+    window.signUp = async () => {
+        const e = document.getElementById('email').value;
+        const p = document.getElementById('password').value;
+        try { await createUserWithEmailAndPassword(auth, e, p); alert("登録しました！"); } catch(err) { alert(err.message); }
+    };
+
+
+    window.logIn = async () => {
+        const e = document.getElementById('email').value;
+        const p = document.getElementById('password').value;
+        try { await signInWithEmailAndPassword(auth, e, p); } catch(err) { alert("ログイン失敗: " + err.message); }
+    };
+
+
+    window.logOut = () => signOut(auth);
+
+
+    // --- ログイン状態のチェック ---
+    onAuthStateChanged(auth, (user) => {
+        if (user) {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('app-section').classList.remove('hidden');
+            document.getElementById('user-welcome').innerText = `${user.email} でログイン中`;
+            loadData(user.uid);
+        } else {
+            document.getElementById('auth-section').classList.remove('hidden');
+            document.getElementById('app-section').classList.add('hidden');
+        }
+    });
+
+
+    // --- 体温データの保存 ---
+    window.saveData = async () => {
+        const user = auth.currentUser;
+        const date = document.getElementById('date-input').value;
+        const temp = document.getElementById('temp-input').value;
+        if(!temp) return alert("体温を入力してください");
+
+
+        try {
+            await addDoc(collection(db, "temperatures"), {
+                uid: user.uid,
+                date: date,
+                temperature: parseFloat(temp)
+            });
+            alert("記録しました！");
+            loadData(user.uid); // 一覧を更新
+        } catch (err) { alert("保存エラー: " + err.message); }
+    };
+
+
+    // --- 体温データの読み込み ---
+    async function loadData(uid) {
+        const q = query(collection(db, "temperatures"), where("uid", "==", uid), orderBy("date", "desc"));
+        const querySnapshot = await getDocs(q);
+        const list = document.getElementById('record-list');
+        list.innerHTML = "";
+        querySnapshot.forEach((doc) => {
+            const data = doc.data();
+            list.innerHTML += `<li>${data.date} ： <b>${data.temperature}℃</b></li>`;
+        });
+    }
+</script>
+</body>
+</html>
